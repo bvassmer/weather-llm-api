@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Inject, Post } from "@nestjs/common";
+import { Body, Controller, Get, Headers, Inject, Post } from "@nestjs/common";
 import { NwsAdminService } from "./nws-admin.service.js";
 import type {
   DeleteByFilterRequest,
@@ -73,7 +73,8 @@ export class NwsAdminController {
   @Post("email-templates/send-test")
   async sendRealEmailTest(
     @Body() body: SendRealEmailTestRequest,
+    @Headers("authorization") authorization?: string,
   ): Promise<SendRealEmailTestResponse> {
-    return this.nwsAdminService.sendRealEmailTest(body);
+    return this.nwsAdminService.sendRealEmailTest(body, authorization);
   }
 }

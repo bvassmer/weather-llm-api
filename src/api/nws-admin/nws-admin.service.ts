@@ -1,8 +1,10 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Inject,
   Injectable,
   ServiceUnavailableException,
+  UnauthorizedException,
 } from "@nestjs/common";
 import {
   DEFAULT_EMBEDDING_VECTOR_SIZE,
@@ -152,6 +154,7 @@ export class NwsAdminService {
 
   async sendRealEmailTest(
     body: SendRealEmailTestRequest,
+    authorization?: string,
   ): Promise<SendRealEmailTestResponse> {
     if (!body?.candidateId?.trim()) {
       throw new BadRequestException("candidateId is required");
@@ -172,7 +175,9 @@ export class NwsAdminService {
         method: "POST",
         headers: {
           "content-type": "application/json",
+          ...(authorization ? { authorization } : {}),
         },
+        redirect: "error",
         body: JSON.stringify({ candidateId: body.candidateId.trim() }),
         signal: AbortSignal.timeout(requestTimeoutMs),
       });
@@ -183,6 +188,12 @@ export class NwsAdminService {
       );
     }
 
+    if (response.status === 401) {
+      throw new UnauthorizedException("Enter the operator token to send a test email.");
+    }
+    if (response.status === 403) {
+      throw new ForbiddenException("The operator token was rejected.");
+    }
     if (!response.ok) {
       const errorText = await response.text();
       throw new ServiceUnavailableException(

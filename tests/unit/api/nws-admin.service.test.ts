@@ -1,4 +1,8 @@
-import { BadRequestException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ForbiddenException,
+  UnauthorizedException,
+} from "@nestjs/common";
 import { NwsAdminService } from "../../../src/api/nws-admin/nws-admin.service.js";
 
 describe("NwsAdminService", () => {
@@ -143,5 +147,42 @@ describe("NwsAdminService", () => {
         skipped: 0,
       },
     ]);
+  });
+
+  it("forwards only the selected send's authorization and candidate ID to ingestion", async () => {
+    const result = { candidateId: "spc:test", status: "sent", reason: "email_sent" };
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      Response.json(result),
+    );
+    const service = new NwsAdminService({} as any, {} as any, {} as any, {} as any);
+
+    await expect(
+      service.sendRealEmailTest({ candidateId: " spc:test " }, "Bearer mock-token"),
+    ).resolves.toEqual(result);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringMatching(/\/internal\/product-email-send$/),
+      expect.objectContaining({
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: "Bearer mock-token",
+        },
+        redirect: "error",
+        body: JSON.stringify({ candidateId: "spc:test" }),
+      }),
+    );
+  });
+
+  it.each([
+    [401, UnauthorizedException],
+    [403, ForbiddenException],
+  ])("preserves an ingestion authorization status of %s", async (status, errorClass) => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      Response.json({ error: "denied" }, { status }),
+    );
+    const service = new NwsAdminService({} as any, {} as any, {} as any, {} as any);
+
+    await expect(service.sendRealEmailTest({ candidateId: "spc:test" }))
+      .rejects.toBeInstanceOf(errorClass);
   });
 });
